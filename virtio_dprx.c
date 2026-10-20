@@ -43,22 +43,6 @@ static void virtio_dprx_session_free(struct virtual_dprx_dev *vdprx,
 				      struct virtio_dprx_session *session);
 
 /*
- * Signal a source plug-IN as the standard V4L2_EVENT_SOURCE_CHANGE, mirroring
- * HDMI/DP receiver drivers: userspace re-queries the format to learn the new
- * resolution.
- */
-static void dprx_queue_source_change(struct virtio_dprx_session *session)
-{
-	struct v4l2_event event = {
-		.type = V4L2_EVENT_SOURCE_CHANGE,
-		.u.src_change.changes = V4L2_EVENT_SRC_CH_RESOLUTION,
-	};
-
-	v4l2_event_queue_fh(&session->fh, &event);
-	wake_up_interruptible(&session->fh.wait);
-}
-
-/*
  * Signal a source plug-OUT. V4L2 has no dedicated disconnect event, so this
  * reuses the standard V4L2_EVENT_EOS ("source stream ended") so userspace can
  * distinguish it from a plug-in (V4L2_EVENT_SOURCE_CHANGE) purely by
@@ -462,12 +446,19 @@ void virtio_dprx_process_events(struct virtual_dprx_dev *vdprx)
 			break;
 		case VIRTIO_MEDIA_EVT_EVENT:
 			event_evt = (struct virtio_media_event_event *)evt;
+			pr_info("source event receive: session=%u secure_data4=%u changes=0x%x\n",
+				event_evt->hdr.session_id,
+				event_evt->event.u.data[4],
+				event_evt->event.u.src_change.changes);
 
 			vdprx_trace_event_record(vdprx, V4L2_EVENT_SOURCE_CHANGE,
 					event_evt->hdr.session_id,
 					V4L2_EVENT_SRC_CH_RESOLUTION);
 
-			dprx_queue_source_change(session);
+			/* Pass the full v4l2_event from the host so that any extra
+			 * data fields (e.g. data[4] = is_secure) reach userspace. */
+			v4l2_event_queue_fh(&session->fh, &event_evt->event);
+			wake_up_interruptible(&session->fh.wait);
 			len = sizeof(struct virtio_media_event_event);
 			memset((char *)evt, 0x00, len);
 			break;
