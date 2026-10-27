@@ -663,7 +663,8 @@ static int vdprx_probe(struct platform_device *pdev)
 		goto close_vq;
 
 
-	strscpy(vdprx->video_dev.name, "VirtualDPRx", sizeof(vdprx->video_dev.name));
+	snprintf(vdprx->video_dev.name, sizeof(vdprx->video_dev.name),
+		 "VirtualDPRx%u", vdprx->cell_index);
 	vdprx->video_dev.v4l2_dev = &vdprx->v4l2_dev;
 	vdprx->video_dev.fops = &fops;
 	vdprx->video_dev.ioctl_ops = &virtio_dprx_ioctl_ops;
